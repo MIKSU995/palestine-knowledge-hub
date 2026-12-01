@@ -28,9 +28,27 @@ foreach ($tmpDirs as $dir) {
     }
 }
 
+// Redirect Laravel cache and compiled view paths to writable /tmp
+$vercelCacheEnv = [
+    'APP_CONFIG_CACHE'   => '/tmp/bootstrap/cache/config.php',
+    'APP_EVENTS_CACHE'   => '/tmp/bootstrap/cache/events.php',
+    'APP_PACKAGES_CACHE' => '/tmp/bootstrap/cache/packages.php',
+    'APP_ROUTES_CACHE'   => '/tmp/bootstrap/cache/routes.php',
+    'APP_SERVICES_CACHE' => '/tmp/bootstrap/cache/services.php',
+    'VIEW_COMPILED_PATH' => '/tmp/storage/framework/views',
+];
+foreach ($vercelCacheEnv as $key => $value) {
+    if (!isset($_ENV[$key]) && getenv($key) === false) {
+        $_ENV[$key] = $value;
+        $_SERVER[$key] = $value;
+        putenv("$key=$value");
+    }
+}
+
 // Force IPv4 for database connections on Vercel
 // Vercel Singapore resolves Supabase to IPv6 which is not supported
-$dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?? null;
+$dbUrl = $_ENV['DB_URL'] ?? (getenv('DB_URL') ?: null);
+$dbHost = $_ENV['DB_HOST'] ?? (getenv('DB_HOST') ?: ($dbUrl ? parse_url($dbUrl, PHP_URL_HOST) : null));
 if ($dbHost && strpos($dbHost, ':') === false) { // not already an IPv6/IPv4 literal
     $resolved = gethostbynamel($dbHost);
     if ($resolved) {
@@ -40,10 +58,10 @@ if ($dbHost && strpos($dbHost, ':') === false) { // not already an IPv6/IPv4 lit
                 $_ENV['DB_HOST'] = $ip;
                 putenv("DB_HOST=$ip");
                 // Also update DB_URL if present
-                $dbUrl = $_ENV['DB_URL'] ?? getenv('DB_URL') ?? null;
                 if ($dbUrl) {
                     $newUrl = str_replace($dbHost, $ip, $dbUrl);
                     $_ENV['DB_URL'] = $newUrl;
+                    $_SERVER['DB_URL'] = $newUrl;
                     putenv("DB_URL=$newUrl");
                 }
                 break;
